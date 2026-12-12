@@ -1,48 +1,80 @@
-## 概要
-- SwitchBot Open API v1.1 を使い、デバイスの状態を一覧表示するローカル向けダッシュボードです。
+# GetSwitchbotStatus
+
+SwitchBot Open API v1.1 を使って、登録済みデバイスの状態を表示・操作するローカル向け Web アプリです。
 
 ## 機能
-- デバイスの状態を5秒ごとに取得し、画面幅に合わせたカードで表示します。
-- カードを開くと詳細を表示します。赤外線リモコンのエアコンは温度・運転モード・風量の設定、照明は電源操作ができます。赤外線リモコンの Light では明るさの増減もできます。
-- 物理デバイス一覧に加え、API が別に返す赤外線リモコン一覧も表示します。
-- Hub Mini はデバイス一覧に含まれる名前・IDと、Hub Mini に紐付く赤外線リモコンを表示します。Open API は通常の Hub Mini のオンライン状態や Wi-Fi 情報を返しません。
-- カメラは一覧に表示します。Webhook で届いたイベントはカードの詳細に表示し、イベントに HTTPS 画像 URL が含まれている場合は画像も表示します。カメラの状態や過去の録画・画像を取得する Open API はありません。Webhook の受信記録はメモリ上に最大100件保持し、サーバー再起動で消えます。
 
-### カメラ Webhook
-Webhook を利用するには、このアプリを外部からアクセスできる HTTPS URL で公開し、SwitchBot の Webhook URL に `https://<公開ホスト>/api/webhooks/switchbot` を登録してください。ローカルの `http://localhost:3000` のままでは SwitchBot から到達できません。
+- デバイスの状態を 5 秒ごとに取得し、カード形式で表示します。
+- 温湿度計の温度と湿度をグラフに表示します。履歴はブラウザ内に最大 30 件保持し、ページを再読み込みすると消えます。
+- デバイスの種類に応じて、電源操作やエアコンの設定を行います。赤外線リモコンの Light は明るさも変更できます。
+- SwitchBot API が返す物理デバイスと赤外線リモコンを表示します。
+- Hub Mini などはデバイス名・IDと紐付く赤外線リモコンを表示します。Hub のオンライン状態や Wi-Fi 情報は取得しません。
+- カメラはデバイス一覧に表示します。カメラの状態や録画一覧は取得せず、Webhook で受信したイベントを表示します。イベントに HTTPS の画像 URL が含まれる場合は画像も表示します。
 
-このアプリにはログイン認証がありません。公開インターネットにサーバーを公開する場合は、認証やアクセス制限を設定してください。特に `/api/devices/:deviceId/commands` は登録デバイスを操作します。
+カメラの Webhook イベントはサーバーのメモリに最大 100 件保存します。サーバーを再起動すると記録は消えます。
 
-## 必要な設定
-- server/.env.example を server/.env としてコピーし `SWITCHBOT_TOKEN` と `SWITCHBOT_SECRET` を設定すること
-- `.env` は Git に登録せず、Token / Secret を公開しないこと
+## 必要なもの
 
-## 起動方法
-- 以下のコマンドを実行すると `http://localhost:3000` でアプリケーションが起動する
+- Node.js 18 以上と npm
+- SwitchBot Open API の Token と Secret
+
+## セットアップと起動
+
 ```sh
 cd server
-npm install
+npm ci
+cp .env.example .env
+```
+
+`server/.env` を開き、`SWITCHBOT_TOKEN` と `SWITCHBOT_SECRET` に SwitchBot アプリで取得した値を設定します。取得方法は [SwitchBot Open API v1.1 の公式文書](https://github.com/OpenWonderLabs/SwitchBotAPI) の「Getting Started」と「Authentication」を参照してください。その後、次のコマンドで起動します。
+
+```sh
 node server.js
 ```
 
+ブラウザで <http://localhost:3000> を開きます。ポートを変更する場合は `server/.env` の `PORT` を設定してください。未設定時のポートは `3000` です。
+
+`.env` には認証情報が含まれます。Git に登録したり、他人に共有したりしないでください。
+
+## カメラ Webhook
+
+Webhook を使うには、アプリを外部から到達できる HTTPS URL で公開し、SwitchBot の Webhook URL に次の URL を登録します。
+
+```text
+https://<公開ホスト>/api/webhooks/switchbot
+```
+
+`http://localhost:3000` は SwitchBot から到達できません。このアプリにはログイン認証がありません。インターネットに公開する場合は、画面と API に認証またはアクセス制限を設定してください。Webhook の受信先には SwitchBot から接続できる必要があるため、認証を設定する場合は `/api/webhooks/switchbot` を対象外にしてください。`/api/devices/:deviceId/commands` はデバイスを操作する API です。
+
+Webhook の送信元は認証していません。URL にアクセスできる第三者も、`context.deviceMac` を含むイベントを登録できます。偽イベントを受け入れられる環境でのみ公開してください。
+
+## API
+
+| メソッド | パス | 説明 |
+| --- | --- | --- |
+| `GET` | `/api/devices` | デバイスと状態を取得します。 |
+| `POST` | `/api/devices/:deviceId/commands` | デバイスにコマンドを送信します。リクエスト本文に `command` と任意の `parameter` を指定します。 |
+| `POST` | `/api/webhooks/switchbot` | SwitchBot のカメラ Webhook を受信します。本文に `context.deviceMac` が必要です。 |
+| `GET` | `/api/camera-events` | 受信したイベントを取得します。`deviceId` クエリを指定すると対象デバイスで絞り込みます。 |
+
 ## テスト
-Node.js の標準テスト機能を使っています。追加パッケージのインストールは不要です。
+
+Node.js の `node:test` と `assert` で実行します。追加のテスト用パッケージは不要です。
 
 ```sh
 cd server
 npm test
 ```
 
-## 利用ライブラリとライセンス
-直接依存と画面で使用する Chart.js のライセンスです。
+## ライブラリとライセンス
 
 | ライブラリ | 用途 | ライセンス |
 | --- | --- | --- |
 | [Express](https://github.com/expressjs/express) | Web サーバー | MIT |
 | [Axios](https://github.com/axios/axios) | SwitchBot API 通信 | MIT |
 | [dotenv](https://github.com/motdotla/dotenv) | 環境変数の読み込み | BSD-2-Clause |
-| [Chart.js](https://github.com/chartjs/Chart.js) | 温湿度グラフ（jsDelivr CDN） | MIT |
+| [Chart.js](https://github.com/chartjs/Chart.js) | 温湿度グラフ（jsDelivr CDN から読み込み） | MIT |
 
-いずれも一般的な寛容型ライセンスですが、再配布時は各ライセンスの著作権表示・ライセンス文を保持してください。間接依存にも個別のライセンスがあるため、配布形態に応じて `server/package-lock.json` の依存パッケージも確認してください。このリポジトリ自体には現在 LICENSE ファイルがなく、第三者による再利用条件は明示していません。
+再配布する場合は、各ライブラリのライセンス条件を確認してください。間接依存パッケージのライセンスは `server/package-lock.json` で確認できます。このリポジトリには LICENSE ファイルがなく、リポジトリ自体の再利用条件は定めていません。
 
-SwitchBot API は SwitchBot の利用条件に従います。公式 API 文書では個人利用向けとされ、商用利用・大規模利用は別途問い合わせるよう案内されています。
+SwitchBot は Open API を個人利用向けとし、商用利用や大規模利用を禁止しています。該当する利用では SwitchBot に問い合わせてください。[SwitchBot Open API v1.1 の公式文書](https://github.com/OpenWonderLabs/SwitchBotAPI) の「Introduction」に利用条件、「Getting Started」「Authentication」に Token と Secret の取得・認証方法が記載されています。
